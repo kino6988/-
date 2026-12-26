@@ -2,11 +2,12 @@
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <title>找停車場</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="輸入地址或用目前位置，找台北市與新北市附近的停車場，再開啟地圖導航。">
+<meta name="description" content="輸入地址、地標、店名或用目前位置，找全台灣各地附近的停車場，再開啟地圖導航。">
 <meta name="theme-color" content="#0a5fb4">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="找停車場">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap">
+<link rel="stylesheet" href="vendor/leaflet.css">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0d1520);--ink:light-dark(#14202e,#eef4fa);--mut:light-dark(#526273,#a3b3c4);--line:light-dark(#d5dde5,#2b3a4b);--sign:light-dark(#0a5fb4,#0a4a8c);--link:light-dark(#0a5fb4,#8cc4ff);--pick:#ffd21f;--soft:light-dark(#fff7d1,#2f2c14)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -33,8 +34,12 @@ form input::placeholder{color:#5b6875}
 #demo{background:var(--soft);padding:10px 0;font-size:15px}
 .main{display:grid;gap:18px;padding-block:18px 300px}
 .head{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;justify-content:space-between}
-.map svg{display:block;width:100%;max-width:520px;margin:auto}
-.map g[data-i]{cursor:pointer}
+#map{height:clamp(300px,44vh,560px);border-radius:8px;margin-top:8px;background:light-dark(#e8edf2,#1a2533);z-index:0;font:inherit}
+.leaflet-container a{color:#0a5fb4}
+.dest{background:#e0312b;border:3px solid #fff;border-radius:50%;box-shadow:0 1px 4px #0008}
+.ring{color:#0a4a8c;font-weight:700;font-size:13px;line-height:18px;text-align:center;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
+.pin{display:grid;place-items:center}.pin span{width:26px;height:26px;border-radius:6px;background:#0a5fb4;color:#fff;border:2px solid #fff;font-weight:700;font-size:13px;line-height:22px;text-align:center;box-shadow:0 1px 4px #0007}
+.pin.on span{background:var(--pick);color:#14202e;border-color:#14202e;transform:scale(1.2)}
 .ctl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .ctl select{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 8px}
 .ctl label{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding-inline:4px}
@@ -57,15 +62,16 @@ li strong{font-size:20px;white-space:nowrap}li span{grid-column:2/4;color:var(--
 .seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0;border-left:0}
 .seg [aria-pressed=true]{background:#fff;color:#0a4a8c;font-weight:700}
 .foot{color:var(--mut);font-size:14px}.foot a,.none a{color:var(--link)}.none{padding:20px 0}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}:root:not([data-theme=light]) .ring{color:#cfe6ff;text-shadow:0 0 3px #000,0 0 3px #000}}
 @media(min-width:860px){.main{grid-template-columns:minmax(0,5fr) minmax(0,6fr);padding-bottom:240px}.map{position:sticky;top:12px;align-self:start}h1{font-size:40px}}
 </style></head><body>
 <header><div class="w"><h1>找停車場</h1>
-<form id="f"><input id="q" autocomplete="off" enterkeyhint="search" aria-label="目的地" placeholder="輸入地址或地點"><button type="button" id="find">找</button><div id="sug" hidden></div></form>
+<form id="f"><input id="q" autocomplete="off" enterkeyhint="search" aria-label="目的地" placeholder="地址、地標或店名"><button type="button" id="find">找</button><div id="sug" hidden></div></form>
 <button id="here" type="button">找我附近的停車場</button>
 <div class="chips" id="chips"></div><p id="msg" role="status"></p></div></header>
 <div id="demo" hidden><div class="w"><b>示範資料：</b>停車場名稱、位置、費率與車位數都是虛構的，請勿照著開車。要找真的停車場，請用清單下方的地圖搜尋。</div></div>
 <div class="w main">
-<section class="map"><div class="head"><h2 id="where"></h2><span class="foot">上方為北，圓圈是步行時間</span></div><div id="svg"></div></section>
+<section class="map"><div class="head"><h2 id="where"></h2><span class="foot">圓圈是步行時間</span></div><div id="map" role="region" aria-label="停車場地圖"></div></section>
 <section><div class="head"><h2 id="count"></h2></div>
 <div class="ctl"><select id="sort" aria-label="排序"><option value="d">步行最近</option><option value="p">每小時最便宜</option><option value="t">車位最多</option></select>
 <select id="walk" aria-label="步行範圍"><option value="5">步行 5 分內</option><option value="10">步行 10 分內</option><option value="15">步行 15 分內</option></select>
@@ -75,4 +81,4 @@ li strong{font-size:20px;white-space:nowrap}li span{grid-column:2/4;color:var(--
 <div id="bar" hidden><div class="w"><div class="top"><div><b id="bn"></b><span id="bi"></span></div><div class="seg" id="app"><button data-a="g">Google</button><button data-a="a">Apple</button></div></div>
 <a class="btn go" id="go" target="_blank" rel="noopener">導航到這個停車場</a>
 <div class="row"><button id="next">滿位了，換下一個</button><a class="btn" id="foot" target="_blank" rel="noopener">停好了，走去目的地</a></div></div></div>
-<script src="core.js"></script><script src="app.js"></script></body></html>
+<script src="vendor/leaflet.js"></script><script src="core.js"></script><script src="app.js"></script></body></html>

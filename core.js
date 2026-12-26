@@ -9,44 +9,63 @@ const core={
     const m=s.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)||s.match(/@(-?\d+\.\d+),\s*(-?\d+\.\d+)/)||s.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{2,3}\.\d+)/);
     if(!m)return null;const lat=+m[1],lng=+m[2];
     return lat>21&&lat<27&&lng>117&&lng<123?{n:"指定座標",lat,lng}:null},
-  norm:s=>s.toLowerCase().replace(/臺/g,"台").replace(/\s/g,""),
-  areas:{63000:["台北市","松山 信義 大安 中山 中正 大同 萬華 文山 南港 內湖 士林 北投"],65000:["新北市","板橋 三重 中和 永和 新莊 新店 樹林 鶯歌 三峽 淡水 汐止 瑞芳 土城 蘆洲 五股 泰山 林口 深坑 石碇 坪林 三芝 石門 八里 平溪 雙溪 貢寮 金山 萬里 烏來"]},
-  area(code){const[c,d]=core.areas[code.slice(0,5)];return{city:c,dist:d.split(" ")[+code.slice(5)/10-1]+"區"}},
-  // 門牌索引每列：[區碼, 路名, "號,緯,經;…", "巷,緯,經;…"]，座標是相對 24.6／121.2 的萬分之一度
-  pts:t=>t?t.split(";").map(x=>{const[k,a,b]=x.split(",");return{k,lat:24.6+a/1e4,lng:121.2+b/1e4}}):[],
-  addr(q,idx){
-    let s=core.norm(q.normalize("NFKC")).replace(/^\d{3,6}(?=\D)/,"").replace(/^台灣/,"").replace(/(\d+)段/g,(m,n)=>("零一二三四五六七八九"[n]||n)+"段").replace(/[,，]/g,"");
-    const city=s.match(/^(台北市|新北市)/)?.[1];if(city)s=s.slice(3);
-    let dist=null;const dm=s.match(/^(..)區/),all=(core.areas[63000][1]+" "+core.areas[65000][1]).split(" ");if(dm){dist=dm[0];s=s.slice(3)}
-    else if(all.includes(s.slice(0,2))&&s.length>4&&!/^.{2,3}[路街]/.test(s)){dist=s.slice(0,2)+"區";s=s.slice(2)}
-    s=s.replace(/^[^\d路街道]{1,4}里(?=.)/,"").replace(/^\d+鄰/,"");
-    if(s.length<2)return[];
-    const base=s.replace(/\d.*$/,""),out=[];let full=0;
-    for(const r of idx){const a=core.area(r[0]);if(city&&a.city!==city||dist&&a.dist!==dist)continue;
-      const hit=s.startsWith(r[1])?2:r[1].startsWith(base)&&base===s?1:0;if(!hit)continue;
-      const L=hit===2?r[1].length:0;full=Math.max(full,L);out.push({r,a,L})}
-    return out.filter(x=>x.L===full).map(({r,a,L})=>{
-      const rest=L?s.slice(L):"",ln=rest.match(/^(.+?)巷/)?.[1],no=+(rest.match(/^(?:.*?[巷弄])*(\d+)(?![\d巷弄])/)?.[1]||0);
-      const N=core.pts(r[2]),V=core.pts(r[3]);let p,miss=0,tail="";
-      if(ln){p=V.find(x=>x.k===ln);if(!p)miss=1e4;tail=ln+"巷"}
-      else if(no){const c=N.filter(x=>x.k%2===no%2),z=(c.length?c:N).sort((x,y)=>x.k-y.k),h=z.findIndex(x=>x.k>=no);
-        const hi=h<0?z.at(-1):z[h],lo=h>0?z[h-1]:hi;
-        if(hi){const f=h>0&&hi.k!==lo.k?(no-lo.k)/(hi.k-lo.k):0;p=h>0?{lat:lo.lat+f*(hi.lat-lo.lat),lng:lo.lng+f*(hi.lng-lo.lng)}:hi;miss=h>0?Math.min(no-lo.k,hi.k-no):Math.abs(no-hi.k)}
-        tail=no+"號"}
-      if(!p){const z=N.length?N:V;p=z[z.length>>1]}
-      return p&&{n:a.dist+r[1]+tail,lat:+p.lat.toFixed(5),lng:+p.lng.toFixed(5),k:a.city+(miss>=1e4?"（找不到這條巷，取路段中間）":miss>30?"（門牌為推估）":""),miss}}).filter(Boolean).sort((x,y)=>x.miss-y.miss)},
-  find(q,lots,idx=[]){const k=core.norm(q.normalize("NFKC"));if(!k)return[];
-    const p=core.places.filter(x=>core.norm(x[0]).includes(k)).map(x=>({n:x[0],lat:x[1],lng:x[2],k:"地標"}));
-    const a=core.addr(q,idx);
-    const l=lots.filter(x=>core.norm(x.n).includes(k)||!a.length&&core.norm(x.a).includes(k)).map(x=>({n:x.n,lat:x.lat,lng:x.lng,k:x.a}));
-    return[...p,...a.slice(0,12),...l].slice(0,14)},
-  // 按下「找」時能不能直接決定：地標、唯一結果，或明顯比其他區更符合的門牌
-  best(q,f){if(!f.length)return null;if(f[0].k==="地標"||f.length===1)return f[0];
+  norm:s=>s.normalize("NFKC").toLowerCase().replace(/臺/g,"台").replace(/\s/g,""),
+  // 座標以相對 21.8／118 的萬分之一度儲存
+  at:(a,b)=>({lat:+(21.8+a/1e4).toFixed(5),lng:+(118+b/1e4).toFixed(5)}),
+  noAddr:["宜蘭縣","南投縣","嘉義市","連江縣"],
+  cities:["台北市","新北市","基隆市","桃園市","新竹市","新竹縣","苗栗縣","台中市","彰化縣","南投縣","雲林縣","嘉義市","嘉義縣","台南市","高雄市","屏東縣","宜蘭縣","花蓮縣","台東縣","澎湖縣","金門縣","連江縣"],
+  // 門牌索引每列：[行政區, 路名, "號,緯,經;…", "巷,緯,經;…"]
+  pts:t=>t?t.split(";").map(x=>{const[k,a,b]=x.split(",");return{k,...core.at(+a,+b)}}):[],
+  // 拆解地址，並從路名表 {縣市:[檔號,{行政區:"路,路"}]} 找出可能的路段
+  route(q,roads){
+    let s=core.norm(q).replace(/^\d{3,6}(?=\D)/,"").replace(/^台灣(?!大道)/,"").replace(/(\d+)段/g,(m,n)=>("零一二三四五六七八九"[n]||n)+"段").replace(/[,，]/g,"");
+    let city=core.cities.find(c=>s.startsWith(c));if(city)s=s.slice(3);
+    else{const c=core.cities.filter(c=>s.startsWith(c.slice(0,2))&&/^.{2}.{1,3}[區鄉鎮市]./.test(s)&&Object.keys(roads[c]?.[1]||{}).some(d=>s.startsWith(d,2)));if(c.length===1){city=c[0];s=s.slice(2)}}
+    const find=(s,dist)=>{const out=[];let full=0;const base=s.replace(/\d.*$/,"");if(s.length<2)return out;
+      for(const c in roads){if(city&&c!==city)continue;const[file,D]=roads[c];
+        for(const d in D){if(dist&&d!==dist)continue;if(typeof D[d]==="string")D[d]=D[d].split(",");
+          for(const r of D[d]){const hit=s.startsWith(r)?r.length:base===s&&r.startsWith(s)?0:-1;if(hit<0||hit<full)continue;full=hit;out.push({city:c,file,dist:d,road:r,L:hit,s})}}}
+      return out.filter(x=>x.L===full)};
+    const ds=new Set;for(const c in roads)if(!city||c===city)for(const d in roads[c][1])ds.add(d);
+    const cut=s=>s.replace(/^[^\d路街道]{1,4}[里村](?=.)/,"").replace(/^\d+鄰/,"");
+    let dist=[...ds].filter(d=>s.startsWith(d)).sort((a,b)=>b.length-a.length)[0],hits;
+    if(dist)hits=find(cut(s.slice(dist.length)),dist);
+    else{hits=find(s);if(!hits.length||hits[0].L===0){const d=[...ds].find(d=>d.length>2&&s.startsWith(d.slice(0,-1))&&s.length>d.length);if(d){const h=find(cut(s.slice(d.length-1)),d);if(h.length)hits=h}}if(!hits.length)hits=find(cut(s))}
+    return{city,hits}},
+  // 路段加門牌算出座標；row 是門牌索引的一列
+  locate({city,dist,road,L,s},row){
+    const rest=L?s.slice(L):"",ln=rest.match(/^(.+?)巷/)?.[1],no=+(rest.match(/^(?:.*?[巷弄])*(\d+)(?![\d巷弄])/)?.[1]||0);
+    const N=core.pts(row[2]),V=core.pts(row[3]);let p,miss=0,tail="";
+    if(ln){p=V.find(x=>x.k===ln);if(!p)miss=1e4;tail=ln+"巷"}
+    else if(no){const c=N.filter(x=>x.k%2===no%2),z=(c.length?c:N).sort((x,y)=>x.k-y.k),h=z.findIndex(x=>x.k>=no);
+      const hi=h<0?z.at(-1):z[h],lo=h>0?z[h-1]:hi;
+      if(hi){const f=h>0&&hi.k!==lo.k?(no-lo.k)/(hi.k-lo.k):0;p=h>0?{lat:lo.lat+f*(hi.lat-lo.lat),lng:lo.lng+f*(hi.lng-lo.lng)}:hi;miss=h>0?Math.min(no-lo.k,hi.k-no):Math.abs(no-hi.k)}
+      tail=no+"號"}
+    if(!p){const z=N.length?N:V;p=z[z.length>>1]}
+    return p&&{n:dist+road+tail,lat:+p.lat.toFixed(5),lng:+p.lng.toFixed(5),k:city+(miss>=1e4?"（找不到這條巷，取路段中間）":miss>30?"（門牌為推估）":""),miss}},
+  // 地標表 {k:[類別], d:[行政區], p:["名稱|緯|經|類別|行政區"]}
+  poi(j){return j.p.map(x=>{const[n,a,b,k,d]=x.split("|");return{n,q:core.norm(n),...core.at(+a,+b),k:j.k[k]+"，"+j.d[d],d:j.d[d]}})},
+  // 店家分成 512 個小檔，依名稱前兩個字決定
+  shard:k=>(k.charCodeAt(0)*31+(k.charCodeAt(1)||0))%512,
+  // 完全相同、開頭相同、包含、拆成兩段都符合（例如「左營高鐵站」「花蓮夜市」），依序給分
+  score(k,x){
+    if(x.q===k)return 0;if(x.q.startsWith(k))return 1;if(x.q.includes(k))return 2;
+    const t=x.d+x.q;for(let i=2;i<=k.length-2;i++)if(t.includes(k.slice(0,i))&&x.q.includes(k.slice(i)))return 3;return 9},
+  key:q=>core.norm(q).replace(/火車站$/,"車站").replace(/^(..)高鐵(站|車站)?$/,"高鐵$1站").replace(/^(.+)捷運站$/,"捷運$1站").replace(/附近?的?停車場?$/,""),
+  pois(q,list,near,max=8){
+    const k=core.key(q);if(k.length<2)return[];const out=[];
+    list.forEach((x,i)=>{const r=core.score(k,x);if(r<9)out.push({...x,r,i:near?core.dist(near,x):i+(x.q.length>10?1e6:0)})});
+    return out.sort((a,b)=>a.r-b.r||a.i-b.i).slice(0,max).map(({n,lat,lng,k,r})=>({n,lat,lng,k,r}))},
+  lots(q,lots,max=5){const k=core.norm(q);if(k.length<2)return[];const out=[];
+    for(const x of lots){x.q??=core.norm(x.n);if(x.q.includes(k)&&out.push({n:x.n,lat:x.lat,lng:x.lng,k:"停車場，"+x.a.slice(0,14),r:x.q===k?0:2})>=max)break}return out},
+  // 按下「找」時能不能直接決定：唯一結果、名稱完全相同，或明顯比其他區更符合的門牌
+  best(q,f){if(!f.length)return null;if(f.length===1)return f[0];
+    const e=f.filter(x=>x.r===0);if(e.length&&e.every(x=>core.dist(x,e[0])<800))return e[0];if(e.length)return null;
     const a=f.filter(x=>x.miss!=null);if(f[0].miss==null)return null;if(a.length===1)return a[0];
     return a.every(x=>core.dist(x,a[0])<800)||/[號巷]|\d$/.test(q)&&a[0].miss<=10&&a[1].miss>60?a[0]:null},
   near(d,lots,o){
-    const r=lots.map(x=>({...x,m:core.dist(d,x)})).map(x=>({...x,w:core.walk(x.m)})).filter(x=>x.w<=o.walk&&(!o.ev||x.ev>0)&&(!o.h24||x.h24));
-    const k={d:x=>x.m,p:x=>x.p??1e9,t:x=>-x.t}[o.sort];
+    const r=lots.filter(x=>Math.abs(x.lat-d.lat)<.05&&Math.abs(x.lng-d.lng)<.05).map(x=>({...x,m:core.dist(d,x)})).map(x=>({...x,w:core.walk(x.m)})).filter(x=>x.w<=o.walk&&(!o.ev||x.ev>0)&&(!o.h24||x.h24));
+    const k={d:x=>x.m,p:x=>x.free?0:x.p??1e9,t:x=>-(x.t||0)}[o.sort];
     const out=r.sort((a,b)=>k(a)-k(b)||a.m-b.m).slice(0,20);out.total=r.length;return out},
   drive:(x,a)=>a==="a"?`https://maps.apple.com/?daddr=${x.lat},${x.lng}&dirflg=d`:`https://www.google.com/maps/dir/?api=1&destination=${x.lat}%2C${x.lng}&travelmode=driving&dir_action=navigate`,
   foot:(x,a)=>a==="a"?`https://maps.apple.com/?daddr=${x.lat},${x.lng}&dirflg=w`:`https://www.google.com/maps/dir/?api=1&destination=${x.lat}%2C${x.lng}&travelmode=walking`,
