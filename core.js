@@ -9,6 +9,20 @@ const core={
     const m=s.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)||s.match(/@(-?\d+\.\d+),\s*(-?\d+\.\d+)/)||s.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{2,3}\.\d+)/);
     if(!m)return null;const lat=+m[1],lng=+m[2];
     return lat>21&&lat<27&&lng>117&&lng<123?{n:"指定座標",lat,lng}:null},
+  // 拆解 Google 地圖分享出來的網址或文字：座標、店名、地址；拿不到的部分留空
+  shared(raw){
+    const dec=s=>{try{return decodeURIComponent(s)}catch{return s}},url=/https?:/i.test(raw);
+    let u=raw;if(/[?&]continue=/.test(u))u=dec(u.match(/[?&]continue=([^&]+)/)[1]);
+    const pick=url?u.match(/[?&](?:q|query|daddr|destination)=([^&#]+)/)?.[1]??u.match(/\/maps\/(?:place|search)\/([^/@?#]+)/)?.[1]??u.match(/\/maps\/dir\/(?:[^/@?#]*\/)*?([^/@?#]+)\/?(?:@|\?|#|data=|$)/)?.[1]:raw,dir=/\/maps\/dir\//.test(u);
+    const text=dec((pick||raw).replace(/\+/g," ")).replace(/https?:\S+/g,"").replace(/\s+/g," ").trim(),p=core.parse(dir?u.replace(/@.*$/,""):u);
+    if(!text)return{p,name:"",addr:"",area:"",short:!p&&/goo\.gl/.test(raw)};
+    if(core.parse(text))return{p:core.parse(text),name:"",addr:"",area:""};
+    const t=text.normalize("NFKC").replace(/臺/g,"台"),m=t.match(/(?:\d{3,6}\s*)?(?:台灣\s*)?((?:[\u4e00-\u9fff]{2}[市縣])\s*(?:[\u4e00-\u9fff]{1,3}?[區鄉鎮市])?[^,\s]*?\d+(?:[之-]\d+)*號(?:之\d+)?)/);
+    const area=t.match(new RegExp(`(${core.cities.join("|")})([\\u4e00-\\u9fff]{1,3}?[區鄉鎮市])?`));
+    // 沒有門牌時，把店名旁邊的郵遞區號與縣市行政區拿掉
+    const bare=area?t.replace(new RegExp(`[\\s,，]*(?:\\d{3,6}\\s*)?(?:台灣\\s*)?${area[0]}[\\s,，]*`)," ").trim():t;
+    const name=(m?t.replace(m[0]," "):bare||t).replace(/^[\s,，]*(?:(?:B|地下)?\d*[一二三四五六七八九十]*\s*(?:樓|F(?![a-z]))(?:之\d+)?[\s,，]*)+/i,"").replace(/(?:[\s,，]+(?:台灣|Taiwan))?[\s,，]*$/i,"").replace(/^[\s,，]+/,"");
+    return{p:p&&{...p,n:name||p.n},name,addr:m?m[1].replace(/\s/g,""):"",area:area?area[0]:""}},
   norm:s=>s.normalize("NFKC").toLowerCase().replace(/臺/g,"台").replace(/\s/g,""),
   // 座標以相對 21.8／118 的萬分之一度儲存
   at:(a,b)=>({lat:+(21.8+a/1e4).toFixed(5),lng:+(118+b/1e4).toFixed(5)}),

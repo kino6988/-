@@ -55,19 +55,33 @@ async function find(q){
   const sure=land.filter(x=>x.r<3),rest=land.filter(x=>x.r===3),seen=new Set;
   const all=isAddr?[...addr.slice(0,30),...sure,...shop,...lot]:[...sure.filter(x=>!x.r),...shop.filter(x=>!x.r),...sure.filter(x=>x.r),...shop.filter(x=>x.r),...(sure.length?[]:rest),...lot,...addr.slice(0,8)];
   return all.filter(x=>{const z=x.n+x.k.split("，").pop();return!seen.has(z)&&seen.add(z)}).slice(0,isAddr?30:16)}
-let turn=0;
+let turn=0;const options=r=>r.map(p=>`<button type="button" data-p="${esc(JSON.stringify(p))}">${esc(p.n)}<small>${esc(p.k)}</small></button>`).join("");
 async function sug(){const t=++turn,r=await find($("q").value);if(t!==turn)return null;
-  $("sug").hidden=!r.length;$("sug").innerHTML=r.map(p=>`<button type="button" data-p="${esc(JSON.stringify(p))}">${esc(p.n)}<small>${esc(p.k)}</small></button>`).join("");return r}
+  $("sug").hidden=!r.length;$("sug").innerHTML=options(r);return r}
 async function open(p){if(p.h){$("msg").textContent="正在載入門牌資料…";try{p=await resolve(p.h)}catch{p=null}if(!p){$("msg").textContent="門牌資料載入失敗，請再試一次。";return}}go(p)}
 $("q").addEventListener("focus",loadIdx);
 let wait;$("q").addEventListener("input",()=>{s.q=$("q").value;save();clearTimeout(wait);turn++;wait=setTimeout(async()=>{if(!roads||!poi.length)await loadIdx();if(document.activeElement===$("q"))sug()},150)});
+// 接收 Google 地圖分享的地點：先用座標，再用門牌，最後用店名（限同一縣市）
+async function take(raw){const say=t=>$("msg").textContent=t,g=core.shared(raw),what=g.name||g.addr;$("sug").hidden=true;
+  if(g.p)return go(g.p);
+  if(!what)return say(g.short?"這是 Google 地圖的短網址，網頁讀不到裡面的地點。請照頁面最下方的步驟，用捷徑從 Google 地圖分享過來，或直接輸入地點名稱。":"這個連結裡沒有單一地點。請回到 Google 地圖的地點頁面，再按一次分享。");
+  say(`正在找「${what}」…`);if(!roads||!poi.length)await loadIdx();
+  if(g.addr&&roads){let a=[];try{a=(await Promise.all(core.route(g.addr,roads).hits.filter(h=>h.L).slice(0,8).map(resolve))).filter(Boolean).sort((x,y)=>x.miss-y.miss)}catch{bad=true}
+    if(a[0]&&a[0].miss<1e4){go({...a[0],n:g.name||a[0].n});if(a[0].miss>30)say("這個門牌的位置是推估的，請對照地圖確認。");return}}
+  const city=g.area.slice(0,3),names=[g.name,g.name.replace(/[\s\-－|｜(（].*$/,"")].filter((x,i,l)=>x.length>1&&l.indexOf(x)===i);
+  for(const n of names){const f=(await find(n)).filter(x=>!city||x.k.includes(city)),p=core.best(n,f);
+    if(p){await open(p);if(p.r!==0)say(`用最接近的「${p.n}」定位，請對照地圖確認。`);return}
+    if(f.length){$("q").value=s.q=n;say("");$("sug").innerHTML=`<p>有好幾個相符的地點，請選一個。</p>`+options(f);$("sug").hidden=false;return}}
+  miss(what)}
 async function search(){const q=$("q").value.trim();clearTimeout(wait);if(!q){$("msg").textContent="請先輸入地址、地標或店名。";return}
+  if(/https?:/i.test(q))return take(q);
   let p=core.parse(q);if(p)return go(p);
   $("msg").textContent="搜尋中…";if(!roads||!poi.length)await loadIdx();
   const f=await sug();if(!f)return;$("msg").textContent="";p=core.best(q,f);if(p)return open(p);
   if(f.length){$("sug").insertAdjacentHTML("afterbegin","<p>有好幾個相符的地點，請選一個，或加上縣市、區名再找。</p>");return}
-  const no=core.noAddr.find(c=>core.norm(q).startsWith(c.slice(0,2)));
-  $("msg").innerHTML=(/^https?:/.test(q)?"這個網址裡沒有座標。請在瀏覽器打開它，再貼上完整網址。":`找不到「${esc(q)}」。${no?"宜蘭縣、南投縣、嘉義市與連江縣還沒有門牌資料，請改搜尋附近的地標或店名":"請換個說法，或加上縣市、區名"}，或直接在地圖上找附近停車場：<a target="_blank" rel="noopener" href="${esc(core.search(q,"g"))}">Google 地圖</a>、<a target="_blank" rel="noopener" href="${esc(core.search(q,"a"))}">Apple 地圖</a>`)+(bad?" 搜尋資料載入失敗，請再試一次。":"")}
+  miss(q)}
+function miss(q){const no=core.noAddr.some(c=>core.norm(q).startsWith(c.slice(0,2)));
+  $("msg").innerHTML=`找不到「${esc(q)}」。${no?"宜蘭縣、南投縣、嘉義市與連江縣還沒有門牌資料，請改搜尋附近的地標或店名":"請換個說法，或加上縣市、區名"}，或直接在地圖上找附近停車場：<a target="_blank" rel="noopener" href="${esc(core.search(q,"g"))}">Google 地圖</a>、<a target="_blank" rel="noopener" href="${esc(core.search(q,"a"))}">Apple 地圖</a>`+(bad?" 搜尋資料載入失敗，請再試一次。":"")}
 // 有些檢視環境會擋掉表單送出，所以按鈕和 Enter 直接觸發搜尋
 $("f").addEventListener("submit",e=>e.preventDefault());
 $("find").addEventListener("click",search);
@@ -86,7 +100,11 @@ $("here").addEventListener("click",()=>{const m=t=>$("msg").textContent=t;if(!na
    e=>{$("here").disabled=false;m(e.code===1?"沒有定位權限。請到 iPhone「設定」允許 Safari 使用位置，或改輸入地址。":"暫時找不到位置，請再試一次或改輸入地址。")},
    {enableHighAccuracy:true,timeout:12000,maximumAge:0})});
 const start=async d=>{load(d);$("q").value=s.q||"";try{const j=await(await fetch("lots.json")).json();lots=j.lots;meta=j}catch{$("msg").textContent="停車場資料載入失敗，請重新整理。"}
-  $("demo").hidden=!meta.demo;$("src").textContent=meta.note||"";draw()};
+  $("demo").hidden=!meta.demo;$("src").textContent=meta.note||"";draw();arrive()};
+// 捷徑會把地點接在網址的 # 後面，讀完就清掉，重新整理才不會又跳回去
+function arrive(){const h=location.hash.slice(1);if(!h)return;history.replaceState(null,"",location.pathname+location.search);if(/^https?(:|%3A)/i.test(h))take(/^https?%3A/i.test(h)?decodeURIComponent(h):h)}
+addEventListener("hashchange",arrive);
+$("copy").addEventListener("click",()=>navigator.clipboard.writeText($("prefix").textContent).then(()=>{$("copy").textContent="已複製"},()=>getSelection().selectAllChildren($("prefix"))));
 start();
 if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 }
