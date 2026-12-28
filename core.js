@@ -20,9 +20,9 @@ const core={
   nearest(p,rows){let b=null,m=300;for(const r of rows)for(const x of core.pts(r[2])){if(Math.abs(x.lat-p.lat)>.003)continue;const d=core.dist(p,x);if(d<m){m=d;b=r[0]+r[1]+x.k+"號附近"}}return b},
   // 拆解 Google 地圖分享出來的網址或文字：座標、店名、地址；拿不到的部分留空
   shared(raw){
-    const dec=s=>{try{return decodeURIComponent(s)}catch{return s}},url=/https?:/i.test(raw);
+    const dec=s=>{for(let k=0;k<3;k++,s=s.replace(/%[0-9a-f]{0,2}$/i,""))try{return decodeURIComponent(s)}catch{}return s},url=/https?:/i.test(raw);
     let u=raw;if(/[?&]continue=/.test(u))u=dec(u.match(/[?&]continue=([^&]+)/)[1]);
-    const pick=url?u.match(/[?&](?:q|query|daddr|destination)=(.*?)(?=[&#](?:ftid|entry|lucs|g_\w+|hl|gl|source|shorturl|skid|cid|ll|z|t|um|ie|sa|data|query_place_id|travelmode|dir_action|dirflg|origin|saddr)=|[\s"<>]|$)/)?.[1]??u.match(/\/maps\/(?:place|search)\/([^/@?#]+)/)?.[1]??u.match(/\/maps\/dir\/(?:[^/@?#]*\/)*?([^/@?#]+)\/?(?:@|\?|#|data=|$)/)?.[1]:raw,dir=/\/maps\/dir\//.test(u),extra=url&&pick?raw.replace(/https?:\S+/gi,"\n").split("\n").map(x=>x.trim()).filter(x=>x&&!/%[0-9a-f]{2}/i.test(x))[0]||"":"";
+    const pick=url?u.match(/[?&](?:q|query|daddr|destination)=(.*?)(?=[&#](?:ftid|entry|lucs|g_\w+|hl|gl|source|shorturl|skid|cid|ll|z|t|um|ie|sa|data|query_place_id|travelmode|dir_action|dirflg|origin|saddr)=|[\n"<>]|\s+https?:|$)/)?.[1]??u.match(/\/maps\/(?:place|search)\/([^/@?#]+)/)?.[1]??u.match(/\/maps\/dir\/(?:[^/@?#]*\/)*?([^/@?#]+)\/?(?:@|\?|#|data=|$)/)?.[1]:raw,dir=/\/maps\/dir\//.test(u),extra=url&&pick?raw.replace(/https?:\S+/gi,"\n").split("\n").map(x=>x.trim()).filter(x=>x&&!/%[0-9a-f]{2}|&\w+=/i.test(x))[0]||"":"";
     const text=((extra&&!dec(pick||"").replace(/\+/g," ").includes(extra)?extra+", ":"")+dec((pick||raw).replace(/\+/g," "))).replace(/https?:\S+/g,"").replace(/\s+/g," ").trim(),p=core.parse(dir?u.replace(/@.*$/,""):u);
     const id=(u+" "+dec(u)).match(/0x([0-9a-f]{15,16})[:%]/i)?.[1],cell=!dir&&id?core.cell(id):null;
     if(!text)return{p:p||cell&&{n:"指定座標",...cell},name:"",addr:"",area:"",short:!p&&/goo\.gl/.test(raw)};
