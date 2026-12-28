@@ -1,6 +1,6 @@
 {
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
-const VER="11",KEY="parking-v1",first=core.places[0];
+const VER="12",KEY="parking-v1",first=core.places[0];
 let lots=[],poi=[],roads=null,bad=false,meta={},rows=[],s={dest:{n:first[0],lat:first[1],lng:first[2]},pick:null,full:[],app:"g",sort:"d",walk:"10",ev:false,h24:false,recent:[],q:""};
 const load=o=>{if(o&&typeof o==="object")s={...s,...o}};
 try{load(JSON.parse(localStorage.getItem(KEY)))}catch{}
@@ -61,6 +61,12 @@ async function sug(){const t=++turn,r=await find($("q").value);if(t!==turn)retur
 async function open(p){if(p.h){$("msg").textContent="正在載入門牌資料…";try{p=await resolve(p.h)}catch{p=null}if(!p){$("msg").textContent="門牌資料載入失敗，請再試一次。";return}}go(p)}
 $("q").addEventListener("focus",()=>{$("q").select();loadIdx()});
 let wait;$("q").addEventListener("input",()=>{s.q=$("q").value;save();clearTimeout(wait);turn++;wait=setTimeout(async()=>{if(!roads||!poi.length)await loadIdx();if(document.activeElement===$("q"))sug()},150)});
+// 只有地點代碼時：換算位置，沒有店名就用最近的門牌當標題
+async function byCell(p,n,area,other){
+  if(!roads)await loadIdx();
+  if(!n)try{const c=core.cities.find(c=>area.startsWith(c))||lots.map(x=>[core.dist(x,p),x.a.replace(/臺/g,"台").slice(0,3)]).filter(x=>x[0]<3000&&core.cities.includes(x[1])).sort((a,b)=>a[0]-b[0])[0]?.[1],f=roads?.[c]?.[0];
+    if(f!=null)n=core.nearest(p,await get(`addr/${f}.json`))}catch{}
+  go({n:n||other||"Google 地圖選的地點",...p});$("msg").textContent="位置是用 Google 地點代碼換算的，通常差一百公尺內，少數地點會差更多。按下方按鈕可以改用正確的店名與地址。"}
 // 接收 Google 地圖分享的地點：先用座標，再用門牌，最後用店名（限同一縣市）
 async function take(raw,safe){const say=t=>$("msg").textContent=t,g=core.shared(raw),what=g.name||g.addr,from=`Google 地圖給的內容：${(g.text||"").slice(0,120)}`,full=`收到的原始網址：${raw.slice(0,1500)}`;$("sug").hidden=true;
   if(g.p)return go(g.p);
@@ -70,10 +76,7 @@ async function take(raw,safe){const say=t=>$("msg").textContent=t,g=core.shared(
   if(g.addr&&roads){let a=[];try{a=(await Promise.all(core.street(g.addr,roads).slice(0,8).map(resolve))).filter(Boolean).sort((x,y)=>x.miss-y.miss)}catch{bad=true}
     if(a[0]&&a[0].miss<1e4&&!(g.cell&&a[0].miss>30)){go({...a[0],n:g.name||a[0].n});if(a[0].miss>30)say(`這個門牌的位置是推估的，請對照地圖確認。${from}`);return}}
   // 地址不完整時，用 Google 的地點代碼換算位置，再用最近的門牌或原本的店名當標題
-  if(g.cell){let n=g.name.length>4?g.name:"";if(!n)try{
-      const c=core.cities.find(c=>g.area.startsWith(c))||lots.filter(x=>core.dist(x,g.cell)<3000).map(x=>x.a.replace(/臺/g,"台").slice(0,3)).find(c=>core.cities.includes(c)),f=roads?.[c]?.[0];
-      if(f!=null)n=core.nearest(g.cell,await get(`addr/${f}.json`))}catch{}
-    go({n:n||g.area+g.name||"指定座標",...g.cell});say("Google 地圖沒有給完整地址，位置是用地點代碼換算的，可能差一百公尺左右，請對照地圖確認。");return}
+  if(g.cell)return byCell(g.cell,g.name.length>4?g.name:"",g.area,g.area+g.name);
   // 沒有編碼的網址會被 iPhone 從中間切斷：只剩行政區和里名，後面什麼都沒有
   if(!safe&&g.area&&!g.addr&&g.name.length<5&&/^https?:\S*[?&]q=[^&\s]*$/.test(raw)){$("q").value=s.q="";
 say(`地點在傳過來的途中被切斷了，只收到「${g.text}」。請在捷徑的「URL 編碼」和「打開 URL」中間，加入「取代文字」動作，以 zz 來取代 %。步驟在頁面最下方。${full}`);return}
@@ -128,10 +131,16 @@ function arrive(){
   // 捷徑的「URL 編碼」會保留 :// 和 /，只編碼 ? = & %，所以看有沒有真正的 ? 來判斷要不要還原
   const safe=/maps(?:~|%EF%BD%9E|%E3%80%9C|zz)3F/i.test(h)||/~[0-9A-F]{2}|zz(?:25)?E[0-9A-F]/i.test(h);if(safe)h=h.replace(/(?:~|%EF%BD%9E|%E3%80%9C|[Zz][Zz])(?=[0-9A-F]{2})/g,"%"); // 捷徑把 % 換成 zz，避免 iPhone 切斷網址
   for(let k=0;k<2&&(!/https?:\/\//i.test(h)||!h.includes("?")&&/%3F|%3D/i.test(h));k++)try{const d=decodeURIComponent(h);if(d===h)break;h=d}catch{break}
-  h=h.trim();if(h)return take(h,safe);
-  $("sug").hidden=true;$("msg").textContent="捷徑打開了網頁，但沒有把地點帶過來。請編輯捷徑，確認「打開 URL」欄位裡的網址後面，緊接著有「取代文字」產生的變數。"}
+  h=h.trim();$("paste").hidden=false;$("sug").hidden=true;
+  const id=h.match(/^0x([0-9a-f]{15,16})(?![0-9a-f])/i),p=id&&core.cell(id[1]);if(p)return byCell(p,"","","");
+  if(h&&!id)return take(h,safe);
+  $("msg").textContent=id?"這個地點不在台灣，沒有停車場資料。":"沒有收到地點代碼。請按下方按鈕，貼上捷徑剛才拷貝的地點。"}
+// 捷徑會同時把完整網址放進剪貼板；瀏覽器規定要按按鈕才能讀
+$("paste").addEventListener("click",async()=>{let t="";try{t=(await navigator.clipboard.readText()).trim()}catch{return void($("msg").textContent="瀏覽器沒有讓網頁讀取剪貼板。請長按上方的搜尋欄選「貼上」，再按「找」。")}
+  if(!/^https?:\/\/\S*(google|goo\.gl)/i.test(t))return void($("msg").textContent="剪貼板裡不是 Google 地圖的地點。請回到 Google 地圖，再用捷徑分享一次。");
+  $("paste").hidden=true;await take(t,true)});
 addEventListener("hashchange",arrive);
-$("copy").addEventListener("click",()=>navigator.clipboard.writeText($("prefix").textContent).then(()=>{$("copy").textContent="已複製"},()=>getSelection().selectAllChildren($("prefix"))));
+$("how").addEventListener("click",e=>{const b=e.target.closest("[data-copy]");if(!b)return;const c=$(b.dataset.copy);navigator.clipboard.writeText(c.textContent).then(()=>{b.textContent="已複製"},()=>getSelection().selectAllChildren(c))});
 start();
 if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 }

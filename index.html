@@ -29,7 +29,7 @@ form input::placeholder{color:#5b6875}
 #sug p{overflow-wrap:anywhere;padding:10px 14px;background:var(--soft)}#sug small{color:var(--mut);text-align:right}
 .chips{display:flex;gap:8px;overflow-x:auto;margin-top:12px;padding:3px}
 .chips button{flex:none;background:transparent;color:#fff;border-color:#ffffff80}
-#msg{margin-top:12px;overflow-wrap:anywhere}#msg:empty{display:none}
+#msg{margin-top:12px;overflow-wrap:anywhere}#msg:empty{display:none}#paste{margin-top:10px;width:100%;max-width:680px;background:var(--pick);color:#14202e;border:0;font-weight:700}#paste[hidden]{display:none}
 #msg a{color:#fff}
 #demo{background:var(--soft);padding:10px 0;font-size:15px}
 .main{display:grid;gap:18px;padding-block:18px 300px}
@@ -71,7 +71,7 @@ li strong{font-size:20px;white-space:nowrap}li span{grid-column:2/4;color:var(--
 <header><div class="w"><h1>找停車場</h1>
 <form id="f"><input id="q" autocomplete="off" enterkeyhint="search" aria-label="目的地" placeholder="地址、地標或店名"><button type="button" id="find">找</button><div id="sug" hidden></div></form>
 <button id="here" type="button">找我附近的停車場</button>
-<div class="chips" id="chips"></div><p id="msg" role="status"></p></div></header>
+<div class="chips" id="chips"></div><p id="msg" role="status"></p><button id="paste" type="button" hidden>貼上店名與地址</button></div></header>
 <div id="demo" hidden><div class="w"><b>示範資料：</b>停車場名稱、位置、費率與車位數都是虛構的，請勿照著開車。要找真的停車場，請用清單下方的地圖搜尋。</div></div>
 <div class="w main">
 <section class="map"><div class="head"><h2 id="where"></h2><span class="foot">圓圈是步行時間</span></div><div id="map" role="region" aria-label="停車場地圖"></div></section>
@@ -85,13 +85,13 @@ li strong{font-size:20px;white-space:nowrap}li span{grid-column:2/4;color:var(--
 <ol class="steps"><li>打開「捷徑」App，按右上角的「+」。</li>
 <li>按 ⓘ，打開「在分享表單中顯示」，再按「完成」。</li>
 <li>搜尋動作「展開 URL」並加入，內容選「捷徑輸入」。</li>
-<li>加入動作「URL 編碼」，內容選「已展開的 URL」。</li>
-<li>加入動作「取代文字」，設定成在「URL 編碼文字」中以 zz 來取代 %。少了這步，地址會被切斷。</li>
-<li>最後加入動作「打開 URL」，貼上這段網址，後面緊接著從鍵盤上方選一次黃色圖示的「已更新的文字」。欄位裡原本有的內容要先刪掉，也不要按「+」。<span class="cp"><code id="prefix">https://kino6988.github.io/-/#</code><button type="button" id="copy">複製</button></span></li>
+<li>加入動作「拷貝到剪貼板」，內容選「已展開的 URL」。</li>
+<li>加入動作「比對文字」，在「已展開的 URL」中比對這段文字：<span class="cp"><code id="rx">0x[0-9a-f]+(?=:|%3A)</code><button type="button" data-copy="rx">複製</button></span></li>
+<li>最後加入動作「打開 URL」，貼上這段網址，後面緊接著從鍵盤上方選一次「相符項目」。欄位裡原本有的內容要先刪掉，也不要按「+」。<span class="cp"><code id="prefix">https://kino6988.github.io/-/#</code><button type="button" data-copy="prefix">複製</button></span></li>
 <li>把捷徑命名為「找停車場」。</li></ol>
 <p>之後在 Google 地圖點開一個地點，按「分享」，在分享選單裡選「找停車場」。</p></details></section>
 </div>
 <div id="bar" hidden><div class="w"><div class="top"><div><b id="bn"></b><span id="bi"></span></div><div class="seg" id="app"><button data-a="g">Google</button><button data-a="a">Apple</button></div></div>
 <a class="btn go" id="go" target="_blank" rel="noopener">導航到這個停車場</a>
 <div class="row"><button id="next">滿位了，換下一個</button><a class="btn" id="foot" target="_blank" rel="noopener">停好了，走去目的地</a></div></div></div>
-<script src="vendor/leaflet.js"></script><script src="core.js?v=11"></script><script src="app.js?v=11"></script></body></html>
+<script src="vendor/leaflet.js"></script><script src="core.js?v=12"></script><script src="app.js?v=12"></script></body></html>
