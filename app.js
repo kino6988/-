@@ -37,7 +37,7 @@ function draw(){
   for(const k of["sort","walk"])$(k).value=s[k];for(const k of["ev","h24"])$(k).checked=s[k];
   map();save();
 }
-function go(p){turn++;s.dest={n:p.n,lat:p.lat,lng:p.lng};s.pick=null;s.full=[];s.q="";$("q").value="";$("sug").hidden=true;$("msg").textContent="";
+function go(p){turn++;s.dest={n:p.n,lat:p.lat,lng:p.lng};s.pick=null;s.full=[];s.q=$("q").value=["目前位置","指定座標"].includes(p.n)?"":p.n;$("sug").hidden=true;$("msg").textContent="";
   if(p.n!=="目前位置")s.recent=[s.dest,...s.recent.filter(r=>r.n!==p.n||r.lat!==p.lat)].slice(0,4);$("q").blur();draw()}
 const J={},get=u=>J[u]??=fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()}).catch(e=>{delete J[u];throw e});
 // 地標與路名表在第一次點進搜尋欄才下載；門牌與店家只下載用得到的那一份
@@ -59,12 +59,12 @@ let turn=0;const options=r=>r.map(p=>`<button type="button" data-p="${esc(JSON.s
 async function sug(){const t=++turn,r=await find($("q").value);if(t!==turn)return null;
   $("sug").hidden=!r.length;$("sug").innerHTML=options(r);return r}
 async function open(p){if(p.h){$("msg").textContent="正在載入門牌資料…";try{p=await resolve(p.h)}catch{p=null}if(!p){$("msg").textContent="門牌資料載入失敗，請再試一次。";return}}go(p)}
-$("q").addEventListener("focus",loadIdx);
+$("q").addEventListener("focus",()=>{$("q").select();loadIdx()});
 let wait;$("q").addEventListener("input",()=>{s.q=$("q").value;save();clearTimeout(wait);turn++;wait=setTimeout(async()=>{if(!roads||!poi.length)await loadIdx();if(document.activeElement===$("q"))sug()},150)});
 // 接收 Google 地圖分享的地點：先用座標，再用門牌，最後用店名（限同一縣市）
 async function take(raw){const say=t=>$("msg").textContent=t,g=core.shared(raw),what=g.name||g.addr;$("sug").hidden=true;
   if(g.p)return go(g.p);
-  if(!what)return say(g.short?"這是 Google 地圖的短網址，網頁讀不到裡面的地點。請照頁面最下方的步驟，用捷徑從 Google 地圖分享過來，或直接輸入地點名稱。":"這個連結裡沒有單一地點。請回到 Google 地圖的地點頁面，再按一次分享。");
+  if(!what)return say(g.short?"這是 Google 地圖的短網址，網頁讀不到裡面的地點。請照頁面最下方的步驟，用捷徑從 Google 地圖分享過來，或直接輸入地點名稱。":`這個連結裡沒有單一地點。請回到 Google 地圖的地點頁面，再按一次分享。收到的內容：${raw.slice(0,160)}`);
   say(`正在找「${what}」…`);if(!roads||!poi.length)await loadIdx();
   if(g.addr&&roads){let a=[];try{a=(await Promise.all(core.route(g.addr,roads).hits.filter(h=>h.L).slice(0,8).map(resolve))).filter(Boolean).sort((x,y)=>x.miss-y.miss)}catch{bad=true}
     if(a[0]&&a[0].miss<1e4){go({...a[0],n:g.name||a[0].n});if(a[0].miss>30)say("這個門牌的位置是推估的，請對照地圖確認。");return}}
@@ -102,7 +102,11 @@ $("here").addEventListener("click",()=>{const m=t=>$("msg").textContent=t;if(!na
 const start=async d=>{load(d);$("q").value=s.q||"";try{const j=await(await fetch("lots.json")).json();lots=j.lots;meta=j}catch{$("msg").textContent="停車場資料載入失敗，請重新整理。"}
   $("demo").hidden=!meta.demo;$("src").textContent=meta.note||"";draw();arrive()};
 // 捷徑會把地點接在網址的 # 後面，讀完就清掉，重新整理才不會又跳回去
-function arrive(){const h=location.hash.slice(1);if(!h)return;history.replaceState(null,"",location.pathname+location.search);if(/^https?(:|%3A)/i.test(h))take(/^https?%3A/i.test(h)?decodeURIComponent(h):h)}
+function arrive(){
+  if(!location.href.includes("#"))return;let h=location.hash.slice(1);history.replaceState(null,"",location.pathname+location.search);
+  if(!/https?:\/\//i.test(h))try{h=decodeURIComponent(h)}catch{}
+  h=h.trim();if(h)return take(h);
+  $("sug").hidden=true;$("msg").textContent="捷徑打開了網頁，但沒有把地點帶過來。請編輯捷徑，確認「打開 URL」欄位裡的網址後面，緊接著有「展開的 URL」這個變數。"}
 addEventListener("hashchange",arrive);
 $("copy").addEventListener("click",()=>navigator.clipboard.writeText($("prefix").textContent).then(()=>{$("copy").textContent="已複製"},()=>getSelection().selectAllChildren($("prefix"))));
 start();
