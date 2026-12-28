@@ -9,13 +9,23 @@ const core={
     const m=s.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)||s.match(/@(-?\d+\.\d+),\s*(-?\d+\.\d+)/)||s.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{2,3}\.\d+)/);
     if(!m)return null;const lat=+m[1],lng=+m[2];
     return lat>21&&lat<27&&lng>117&&lng<123?{n:"指定座標",lat,lng}:null},
+  // Google 地點代碼（ftid 前半段）是 S2 格子編號，可換算成位置；多數地點誤差約一百公尺內
+  cell(hex){
+    const id=BigInt("0x"+hex.padStart(16,"0")),face=Number(id>>61n),P=[[0,1,3,2],[0,2,3,1],[3,2,0,1],[3,1,0,2]],M=[1,0,0,3];if(face>5)return null;
+    let o=face&1,i=0,j=0;for(let k=0;k<30;k++){const q=Number(id>>BigInt(59-2*k)&3n),ij=P[o][q];i=i*2+(ij>>1);j=j*2+(ij&1);o^=M[q]}
+    const f=t=>{const s=(t+.5)/2**30;return s>=.5?(4*s*s-1)/3:(1-4*(1-s)**2)/3},u=f(i),v=f(j),
+      [x,y,z]=[[1,u,v],[-u,1,v],[-u,-v,1],[-1,-v,-u],[v,-1,-u],[v,u,-1]][face],d=180/Math.PI,lat=+(Math.atan2(z,Math.hypot(x,y))*d).toFixed(5),lng=+(Math.atan2(y,x)*d).toFixed(5);
+    return lat>21&&lat<27&&lng>117&&lng<123?{lat,lng}:null},
+  // 從門牌索引找最近的門牌，給只有座標的地點一個看得懂的名稱
+  nearest(p,rows){let b=null,m=300;for(const r of rows)for(const x of core.pts(r[2])){if(Math.abs(x.lat-p.lat)>.003)continue;const d=core.dist(p,x);if(d<m){m=d;b=r[0]+r[1]+x.k+"號附近"}}return b},
   // 拆解 Google 地圖分享出來的網址或文字：座標、店名、地址；拿不到的部分留空
   shared(raw){
     const dec=s=>{try{return decodeURIComponent(s)}catch{return s}},url=/https?:/i.test(raw);
     let u=raw;if(/[?&]continue=/.test(u))u=dec(u.match(/[?&]continue=([^&]+)/)[1]);
-    const pick=url?u.match(/[?&](?:q|query|daddr|destination)=([^&#]+)/)?.[1]??u.match(/\/maps\/(?:place|search)\/([^/@?#]+)/)?.[1]??u.match(/\/maps\/dir\/(?:[^/@?#]*\/)*?([^/@?#]+)\/?(?:@|\?|#|data=|$)/)?.[1]:raw,dir=/\/maps\/dir\//.test(u);
+    const pick=url?u.match(/[?&](?:q|query|daddr|destination)=(.*?)(?=[&#](?:ftid|entry|lucs|g_\w+|hl|gl|source|shorturl|skid|cid|ll|z|t|um|ie|sa|data|query_place_id|travelmode|dir_action|dirflg|origin|saddr)=|[\s"<>]|$)/)?.[1]??u.match(/\/maps\/(?:place|search)\/([^/@?#]+)/)?.[1]??u.match(/\/maps\/dir\/(?:[^/@?#]*\/)*?([^/@?#]+)\/?(?:@|\?|#|data=|$)/)?.[1]:raw,dir=/\/maps\/dir\//.test(u);
     const text=dec((pick||raw).replace(/\+/g," ")).replace(/https?:\S+/g,"").replace(/\s+/g," ").trim(),p=core.parse(dir?u.replace(/@.*$/,""):u);
-    if(!text)return{p,name:"",addr:"",area:"",short:!p&&/goo\.gl/.test(raw)};
+    const id=(u+" "+dec(u)).match(/0x([0-9a-f]{15,16})[:%]/i)?.[1],cell=!dir&&id?core.cell(id):null;
+    if(!text)return{p:p||cell&&{n:"指定座標",...cell},name:"",addr:"",area:"",short:!p&&/goo\.gl/.test(raw)};
     if(core.parse(text))return{p:core.parse(text),name:"",addr:"",area:""};
     const t=text.normalize("NFKC").replace(/臺/g,"台"),
       city=core.cities.filter(c=>t.includes(c)).sort((a,b)=>t.indexOf(a)-t.indexOf(b))[0]||"",
@@ -27,7 +37,7 @@ const core={
     const bare=s=>area?s.replace(new RegExp(`(?:\\d{3,6}\\s*)?(?:台灣\\s*)?${city}\\s*${dist}`),",").replace(city,",").replace(dist||city,",").replace(/(^|[\s,，])\d{3,6}(?=[\s,，]|$)/g,"$1"):s;
     const name=(m?t.replace(m[0],","):bare(road?t.replace(road[0],","):t)).replace(/^[\s,，]*(?:(?:B|地下)?\d*[一二三四五六七八九十]*\s*(?:樓|F(?![a-z]))(?:之\d+)?[\s,，]*)+/i,"").replace(/[\s,，]+(?:台灣|Taiwan)[\s,，]*$/i,"").replace(/^[\s,，]+|[\s,，]+$/g,"").replace(/\s*[,，][\s,，]*/g,", ");
     const addr=m?m[1].replace(/\s/g,""):road?area+road[1].replace(/\s/g,""):"";
-    return{p:p&&{...p,n:name||p.n},name,addr,area,text,rest:bare(t).replace(/^[\s,，]+/,"")}},
+    return{p:p&&{...p,n:name||p.n},cell,name,addr,area,text,rest:bare(t).replace(/^[\s,，]+/,"")}},
   norm:s=>s.normalize("NFKC").toLowerCase().replace(/臺/g,"台").replace(/\s/g,""),
   // 座標以相對 21.8／118 的萬分之一度儲存
   at:(a,b)=>({lat:+(21.8+a/1e4).toFixed(5),lng:+(118+b/1e4).toFixed(5)}),

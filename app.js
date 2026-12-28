@@ -1,6 +1,6 @@
 {
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
-const VER="7",KEY="parking-v1",first=core.places[0];
+const VER="8",KEY="parking-v1",first=core.places[0];
 let lots=[],poi=[],roads=null,bad=false,meta={},rows=[],s={dest:{n:first[0],lat:first[1],lng:first[2]},pick:null,full:[],app:"g",sort:"d",walk:"10",ev:false,h24:false,recent:[],q:""};
 const load=o=>{if(o&&typeof o==="object")s={...s,...o}};
 try{load(JSON.parse(localStorage.getItem(KEY)))}catch{}
@@ -62,24 +62,29 @@ async function open(p){if(p.h){$("msg").textContent="正在載入門牌資料…
 $("q").addEventListener("focus",()=>{$("q").select();loadIdx()});
 let wait;$("q").addEventListener("input",()=>{s.q=$("q").value;save();clearTimeout(wait);turn++;wait=setTimeout(async()=>{if(!roads||!poi.length)await loadIdx();if(document.activeElement===$("q"))sug()},150)});
 // 接收 Google 地圖分享的地點：先用座標，再用門牌，最後用店名（限同一縣市）
-async function take(raw){const say=t=>$("msg").textContent=t,g=core.shared(raw),what=g.name||g.addr,from=`Google 地圖給的內容：${(g.text||"").slice(0,120)}`;$("sug").hidden=true;
+async function take(raw){const say=t=>$("msg").textContent=t,g=core.shared(raw),what=g.name||g.addr,from=`Google 地圖給的內容：${(g.text||"").slice(0,120)}`,full=`收到的原始網址：${raw.slice(0,500)}`;$("sug").hidden=true;
   if(g.p)return go(g.p);
   if(!what)return say(g.short?"這是 Google 地圖的短網址，網頁讀不到裡面的地點。請照頁面最下方的步驟，用捷徑從 Google 地圖分享過來，或直接輸入地點名稱。":`這個連結裡沒有單一地點。請回到 Google 地圖的地點頁面，再按一次分享。收到的內容：${raw.slice(0,160)}`);
   say(`正在找「${what}」…`);if(!roads||!poi.length)await loadIdx();
   if(g.addr&&roads){let a=[];try{a=(await Promise.all(core.street(g.addr,roads).slice(0,8).map(resolve))).filter(Boolean).sort((x,y)=>x.miss-y.miss)}catch{bad=true}
-    if(a[0]&&a[0].miss<1e4){go({...a[0],n:g.name||a[0].n});if(a[0].miss>30)say(`這個門牌的位置是推估的，請對照地圖確認。${from}`);return}}
+    if(a[0]&&a[0].miss<1e4&&!(g.cell&&a[0].miss>30)){go({...a[0],n:g.name||a[0].n});if(a[0].miss>30)say(`這個門牌的位置是推估的，請對照地圖確認。${from}`);return}}
+  // 地址不完整時，用 Google 的地點代碼換算位置，再用最近的門牌或原本的店名當標題
+  if(g.cell){let n=g.name.length>4?g.name:"";if(!n)try{
+      const c=core.cities.find(c=>g.area.startsWith(c))||lots.filter(x=>core.dist(x,g.cell)<3000).map(x=>x.a.replace(/臺/g,"台").slice(0,3)).find(c=>core.cities.includes(c)),f=roads?.[c]?.[0];
+      if(f!=null)n=core.nearest(g.cell,await get(`addr/${f}.json`))}catch{}
+    go({n:n||g.area+g.name||"指定座標",...g.cell});say("Google 地圖沒有給完整地址，位置是用地點代碼換算的，可能差一百公尺左右，請對照地圖確認。");return}
   // 用店名找：完整名稱可以取最接近的結果，拆開的片段必須完全同名，否則讓人自己選
   const city=g.area.slice(0,3),names=[g.name,g.name.replace(/\s*[|｜(（].*$/,""),...g.name.split(/[,\s|｜(（）)]+/)].filter((x,i,l)=>x.length>1&&l.indexOf(x)===i);
   let list=[];
   for(const n of names){const f=(await find(n)).filter(x=>!city||x.k.includes(city)),p=core.best(n,f),whole=n===g.name;
-    if(p&&(p.r===0||whole)&&(whole||n.length>3)){await open(p);if(p.r!==0)say(`用最接近的「${p.n}」定位，請對照地圖確認。${from}`);return}
+    if(p&&(p.r===0||whole&&(n.length>4||!g.area))&&(whole||n.length>3)){await open(p);if(p.r!==0)say(`用最接近的「${p.n}」定位，請對照地圖確認。${from}`);return}
     list.push(...f)}
   // 沒有門牌時，退而求其次用路段中間
   if(g.area&&roads){let a=null,h=null;try{h=core.street(g.area+g.rest,roads)[0];a=h&&await resolve(h)}catch{bad=true}
     if(a){go({...a,n:g.name.split(h.road).pop().trim()||a.n});say(`只找到路名，先用「${a.n}」的中間定位，請對照地圖確認。${from}`);return}}
   list=list.filter((x,i,l)=>l.findIndex(z=>z.n===x.n&&z.k===x.k)===i).slice(0,12);
-  if(list.length){$("q").value=s.q=what;say("");$("sug").innerHTML=`<p>不確定是哪一個，請選一個。${esc(from)}</p>`+options(list);$("sug").hidden=false;return}
-  miss(what);$("msg").insertAdjacentText("beforeend"," "+from)}
+  if(list.length){$("q").value=s.q=what;say("");$("sug").innerHTML=`<p>不確定是哪一個，請選一個。${esc(from)}<br>${esc(full)}</p>`+options(list);$("sug").hidden=false;return}
+  miss(what);$("msg").insertAdjacentText("beforeend",` ${from} ${full}`)}
 async function search(){const q=$("q").value.trim();clearTimeout(wait);if(!q){$("msg").textContent="請先輸入地址、地標或店名。";return}
   if(/https?:/i.test(q))return take(q);
   let p=core.parse(q);if(p)return go(p);

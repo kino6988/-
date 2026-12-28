@@ -26,10 +26,10 @@ form input::placeholder{color:#5b6875}
 #find{background:var(--pick);color:#14202e;border:0;font-weight:700;padding-inline:20px}
 #sug{position:absolute;top:58px;left:0;right:0;z-index:5;background:var(--bg);color:var(--ink);border-radius:8px;box-shadow:0 8px 24px #0005;overflow:hidden}
 #sug button{display:flex;width:100%;border:0;border-radius:0;border-bottom:1px solid var(--line);justify-content:space-between;gap:12px;text-align:left}
-#sug p{padding:10px 14px;background:var(--soft)}#sug small{color:var(--mut);text-align:right}
+#sug p{overflow-wrap:anywhere;padding:10px 14px;background:var(--soft)}#sug small{color:var(--mut);text-align:right}
 .chips{display:flex;gap:8px;overflow-x:auto;margin-top:12px;padding:3px}
 .chips button{flex:none;background:transparent;color:#fff;border-color:#ffffff80}
-#msg{margin-top:12px}#msg:empty{display:none}
+#msg{margin-top:12px;overflow-wrap:anywhere}#msg:empty{display:none}
 #msg a{color:#fff}
 #demo{background:var(--soft);padding:10px 0;font-size:15px}
 .main{display:grid;gap:18px;padding-block:18px 300px}
@@ -92,4 +92,4 @@ li strong{font-size:20px;white-space:nowrap}li span{grid-column:2/4;color:var(--
 <div id="bar" hidden><div class="w"><div class="top"><div><b id="bn"></b><span id="bi"></span></div><div class="seg" id="app"><button data-a="g">Google</button><button data-a="a">Apple</button></div></div>
 <a class="btn go" id="go" target="_blank" rel="noopener">導航到這個停車場</a>
 <div class="row"><button id="next">滿位了，換下一個</button><a class="btn" id="foot" target="_blank" rel="noopener">停好了，走去目的地</a></div></div></div>
-<script src="vendor/leaflet.js"></script><script src="core.js?v=7"></script><script src="app.js?v=7"></script></body></html>
+<script src="vendor/leaflet.js"></script><script src="core.js?v=8"></script><script src="app.js?v=8"></script></body></html>
