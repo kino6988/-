@@ -3,7 +3,7 @@
 輸入地址、地標、店名或用目前位置，找全台灣附近的停車場，再開啟 Google 或 Apple 地圖導航。純靜態網站，推送到 main 後 GitHub Pages 會自動更新。
 
 ## 檔案
-- `core.js` 純計算（搜尋、地址換算、排序）；`app.js` 畫面；`sw.js` 離線快取，更新檔案時請把快取名稱的數字加 1
+- `core.js` 純計算（搜尋、地址換算、排序）；`app.js` 畫面；`sw.js` 離線快取，更新檔案時，`version.txt`、`app.js` 的 `VER`、`index.html` 的 `?v=`、`sw.js` 的快取名稱要一起加 1
 - `lots.json` 停車場；`poi.json` 地標；`shops/` 店家；`roads.json` 路名；`addr/` 各縣市門牌
 
 ## 從其他 App 帶入地點

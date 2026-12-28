@@ -27,7 +27,7 @@ const core={
     const bare=s=>area?s.replace(new RegExp(`(?:\\d{3,6}\\s*)?(?:台灣\\s*)?${city}\\s*${dist}`),",").replace(city,",").replace(dist||city,",").replace(/(^|[\s,，])\d{3,6}(?=[\s,，]|$)/g,"$1"):s;
     const name=(m?t.replace(m[0],","):bare(road?t.replace(road[0],","):t)).replace(/^[\s,，]*(?:(?:B|地下)?\d*[一二三四五六七八九十]*\s*(?:樓|F(?![a-z]))(?:之\d+)?[\s,，]*)+/i,"").replace(/[\s,，]+(?:台灣|Taiwan)[\s,，]*$/i,"").replace(/^[\s,，]+|[\s,，]+$/g,"").replace(/\s*[,，][\s,，]*/g,", ");
     const addr=m?m[1].replace(/\s/g,""):road?area+road[1].replace(/\s/g,""):"";
-    return{p:p&&{...p,n:name||p.n},name,addr,area,text}},
+    return{p:p&&{...p,n:name||p.n},name,addr,area,text,rest:bare(t).replace(/^[\s,，]+/,"")}},
   norm:s=>s.normalize("NFKC").toLowerCase().replace(/臺/g,"台").replace(/\s/g,""),
   // 座標以相對 21.8／118 的萬分之一度儲存
   at:(a,b)=>({lat:+(21.8+a/1e4).toFixed(5),lng:+(118+b/1e4).toFixed(5)}),

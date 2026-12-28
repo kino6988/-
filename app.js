@@ -1,6 +1,6 @@
 {
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
-const KEY="parking-v1",first=core.places[0];
+const VER="7",KEY="parking-v1",first=core.places[0];
 let lots=[],poi=[],roads=null,bad=false,meta={},rows=[],s={dest:{n:first[0],lat:first[1],lng:first[2]},pick:null,full:[],app:"g",sort:"d",walk:"10",ev:false,h24:false,recent:[],q:""};
 const load=o=>{if(o&&typeof o==="object")s={...s,...o}};
 try{load(JSON.parse(localStorage.getItem(KEY)))}catch{}
@@ -62,17 +62,24 @@ async function open(p){if(p.h){$("msg").textContent="正在載入門牌資料…
 $("q").addEventListener("focus",()=>{$("q").select();loadIdx()});
 let wait;$("q").addEventListener("input",()=>{s.q=$("q").value;save();clearTimeout(wait);turn++;wait=setTimeout(async()=>{if(!roads||!poi.length)await loadIdx();if(document.activeElement===$("q"))sug()},150)});
 // 接收 Google 地圖分享的地點：先用座標，再用門牌，最後用店名（限同一縣市）
-async function take(raw){const say=t=>$("msg").textContent=t,g=core.shared(raw),what=g.name||g.addr;$("sug").hidden=true;
+async function take(raw){const say=t=>$("msg").textContent=t,g=core.shared(raw),what=g.name||g.addr,from=`Google 地圖給的內容：${(g.text||"").slice(0,120)}`;$("sug").hidden=true;
   if(g.p)return go(g.p);
   if(!what)return say(g.short?"這是 Google 地圖的短網址，網頁讀不到裡面的地點。請照頁面最下方的步驟，用捷徑從 Google 地圖分享過來，或直接輸入地點名稱。":`這個連結裡沒有單一地點。請回到 Google 地圖的地點頁面，再按一次分享。收到的內容：${raw.slice(0,160)}`);
   say(`正在找「${what}」…`);if(!roads||!poi.length)await loadIdx();
   if(g.addr&&roads){let a=[];try{a=(await Promise.all(core.street(g.addr,roads).slice(0,8).map(resolve))).filter(Boolean).sort((x,y)=>x.miss-y.miss)}catch{bad=true}
-    if(a[0]&&a[0].miss<1e4){go({...a[0],n:g.name||a[0].n});if(a[0].miss>30)say("這個門牌的位置是推估的，請對照地圖確認。");return}}
-  const city=g.area.slice(0,3),names=[g.name,...g.name.split(", "),g.name.replace(/\s*[|｜(（].*$/,""),g.name.replace(/[\s\-－|｜(（].*$/,"")].filter((x,i,l)=>x.length>1&&l.indexOf(x)===i);
-  for(const n of names){const f=(await find(n)).filter(x=>!city||x.k.includes(city)),p=core.best(n,f);
-    if(p){await open(p);if(p.r!==0)say(`用最接近的「${p.n}」定位，請對照地圖確認。`);return}
-    if(f.length){$("q").value=s.q=n;say("");$("sug").innerHTML=`<p>不確定是哪一個，請選一個。Google 地圖給的內容：${esc(g.text.slice(0,120))}</p>`+options(f);$("sug").hidden=false;return}}
-  miss(what);$("msg").insertAdjacentText("beforeend",` Google 地圖給的內容：${g.text.slice(0,120)}`)}
+    if(a[0]&&a[0].miss<1e4){go({...a[0],n:g.name||a[0].n});if(a[0].miss>30)say(`這個門牌的位置是推估的，請對照地圖確認。${from}`);return}}
+  // 用店名找：完整名稱可以取最接近的結果，拆開的片段必須完全同名，否則讓人自己選
+  const city=g.area.slice(0,3),names=[g.name,g.name.replace(/\s*[|｜(（].*$/,""),...g.name.split(/[,\s|｜(（）)]+/)].filter((x,i,l)=>x.length>1&&l.indexOf(x)===i);
+  let list=[];
+  for(const n of names){const f=(await find(n)).filter(x=>!city||x.k.includes(city)),p=core.best(n,f),whole=n===g.name;
+    if(p&&(p.r===0||whole)&&(whole||n.length>3)){await open(p);if(p.r!==0)say(`用最接近的「${p.n}」定位，請對照地圖確認。${from}`);return}
+    list.push(...f)}
+  // 沒有門牌時，退而求其次用路段中間
+  if(g.area&&roads){let a=null,h=null;try{h=core.street(g.area+g.rest,roads)[0];a=h&&await resolve(h)}catch{bad=true}
+    if(a){go({...a,n:g.name.split(h.road).pop().trim()||a.n});say(`只找到路名，先用「${a.n}」的中間定位，請對照地圖確認。${from}`);return}}
+  list=list.filter((x,i,l)=>l.findIndex(z=>z.n===x.n&&z.k===x.k)===i).slice(0,12);
+  if(list.length){$("q").value=s.q=what;say("");$("sug").innerHTML=`<p>不確定是哪一個，請選一個。${esc(from)}</p>`+options(list);$("sug").hidden=false;return}
+  miss(what);$("msg").insertAdjacentText("beforeend"," "+from)}
 async function search(){const q=$("q").value.trim();clearTimeout(wait);if(!q){$("msg").textContent="請先輸入地址、地標或店名。";return}
   if(/https?:/i.test(q))return take(q);
   let p=core.parse(q);if(p)return go(p);
@@ -100,7 +107,12 @@ $("here").addEventListener("click",()=>{const m=t=>$("msg").textContent=t;if(!na
    e=>{$("here").disabled=false;m(e.code===1?"沒有定位權限。請到 iPhone「設定」允許 Safari 使用位置，或改輸入地址。":"暫時找不到位置，請再試一次或改輸入地址。")},
    {enableHighAccuracy:true,timeout:12000,maximumAge:0})});
 const start=async d=>{load(d);$("q").value=s.q||"";try{const j=await(await fetch("lots.json")).json();lots=j.lots;meta=j}catch{$("msg").textContent="停車場資料載入失敗，請重新整理。"}
-  $("demo").hidden=!meta.demo;$("src").textContent=meta.note||"";draw();arrive()};
+  $("demo").hidden=!meta.demo;$("src").textContent=(meta.note||"")+` 版本 ${VER}`;draw();await fresh();arrive()};
+// 瀏覽器可能留著舊版檔案：發現新版就重新載入一次，網址後面的地點會保留
+async function fresh(){try{
+  const v=(await(await Promise.race([fetch("version.txt",{cache:"no-store"}),new Promise((_,x)=>setTimeout(x,2500))])).text()).trim();
+  if(!/^\d+$/.test(v)||+v<=+VER||sessionStorage.getItem("ver")===v)return;sessionStorage.setItem("ver",v);
+  await fetch(location.pathname,{cache:"reload"});location.reload();await new Promise(()=>{})}catch{}}
 // 捷徑會把地點接在網址的 # 後面，讀完就清掉，重新整理才不會又跳回去
 function arrive(){
   if(!location.href.includes("#"))return;let h=location.hash.slice(1);history.replaceState(null,"",location.pathname+location.search);
