@@ -22,8 +22,8 @@ const core={
   shared(raw){
     const dec=s=>{try{return decodeURIComponent(s)}catch{return s}},url=/https?:/i.test(raw);
     let u=raw;if(/[?&]continue=/.test(u))u=dec(u.match(/[?&]continue=([^&]+)/)[1]);
-    const pick=url?u.match(/[?&](?:q|query|daddr|destination)=(.*?)(?=[&#](?:ftid|entry|lucs|g_\w+|hl|gl|source|shorturl|skid|cid|ll|z|t|um|ie|sa|data|query_place_id|travelmode|dir_action|dirflg|origin|saddr)=|[\s"<>]|$)/)?.[1]??u.match(/\/maps\/(?:place|search)\/([^/@?#]+)/)?.[1]??u.match(/\/maps\/dir\/(?:[^/@?#]*\/)*?([^/@?#]+)\/?(?:@|\?|#|data=|$)/)?.[1]:raw,dir=/\/maps\/dir\//.test(u);
-    const text=dec((pick||raw).replace(/\+/g," ")).replace(/https?:\S+/g,"").replace(/\s+/g," ").trim(),p=core.parse(dir?u.replace(/@.*$/,""):u);
+    const pick=url?u.match(/[?&](?:q|query|daddr|destination)=(.*?)(?=[&#](?:ftid|entry|lucs|g_\w+|hl|gl|source|shorturl|skid|cid|ll|z|t|um|ie|sa|data|query_place_id|travelmode|dir_action|dirflg|origin|saddr)=|[\s"<>]|$)/)?.[1]??u.match(/\/maps\/(?:place|search)\/([^/@?#]+)/)?.[1]??u.match(/\/maps\/dir\/(?:[^/@?#]*\/)*?([^/@?#]+)\/?(?:@|\?|#|data=|$)/)?.[1]:raw,dir=/\/maps\/dir\//.test(u),extra=url&&pick?raw.replace(/https?:\S+/gi,"\n").split("\n").map(x=>x.trim()).filter(x=>x&&!/%[0-9a-f]{2}/i.test(x))[0]||"":"";
+    const text=((extra&&!dec(pick||"").replace(/\+/g," ").includes(extra)?extra+", ":"")+dec((pick||raw).replace(/\+/g," "))).replace(/https?:\S+/g,"").replace(/\s+/g," ").trim(),p=core.parse(dir?u.replace(/@.*$/,""):u);
     const id=(u+" "+dec(u)).match(/0x([0-9a-f]{15,16})[:%]/i)?.[1],cell=!dir&&id?core.cell(id):null;
     if(!text)return{p:p||cell&&{n:"指定座標",...cell},name:"",addr:"",area:"",short:!p&&/goo\.gl/.test(raw)};
     if(core.parse(text))return{p:core.parse(text),name:"",addr:"",area:""};

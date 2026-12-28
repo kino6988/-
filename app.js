@@ -1,6 +1,6 @@
 {
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
-const VER="8",KEY="parking-v1",first=core.places[0];
+const VER="9",KEY="parking-v1",first=core.places[0];
 let lots=[],poi=[],roads=null,bad=false,meta={},rows=[],s={dest:{n:first[0],lat:first[1],lng:first[2]},pick:null,full:[],app:"g",sort:"d",walk:"10",ev:false,h24:false,recent:[],q:""};
 const load=o=>{if(o&&typeof o==="object")s={...s,...o}};
 try{load(JSON.parse(localStorage.getItem(KEY)))}catch{}
@@ -62,7 +62,7 @@ async function open(p){if(p.h){$("msg").textContent="正在載入門牌資料…
 $("q").addEventListener("focus",()=>{$("q").select();loadIdx()});
 let wait;$("q").addEventListener("input",()=>{s.q=$("q").value;save();clearTimeout(wait);turn++;wait=setTimeout(async()=>{if(!roads||!poi.length)await loadIdx();if(document.activeElement===$("q"))sug()},150)});
 // 接收 Google 地圖分享的地點：先用座標，再用門牌，最後用店名（限同一縣市）
-async function take(raw){const say=t=>$("msg").textContent=t,g=core.shared(raw),what=g.name||g.addr,from=`Google 地圖給的內容：${(g.text||"").slice(0,120)}`,full=`收到的原始網址：${raw.slice(0,500)}`;$("sug").hidden=true;
+async function take(raw,safe){const say=t=>$("msg").textContent=t,g=core.shared(raw),what=g.name||g.addr,from=`Google 地圖給的內容：${(g.text||"").slice(0,120)}`,full=`收到的原始網址：${raw.slice(0,500)}`;$("sug").hidden=true;
   if(g.p)return go(g.p);
   if(!what)return say(g.short?"這是 Google 地圖的短網址，網頁讀不到裡面的地點。請照頁面最下方的步驟，用捷徑從 Google 地圖分享過來，或直接輸入地點名稱。":`這個連結裡沒有單一地點。請回到 Google 地圖的地點頁面，再按一次分享。收到的內容：${raw.slice(0,160)}`);
   say(`正在找「${what}」…`);if(!roads||!poi.length)await loadIdx();
@@ -73,6 +73,9 @@ async function take(raw){const say=t=>$("msg").textContent=t,g=core.shared(raw),
       const c=core.cities.find(c=>g.area.startsWith(c))||lots.filter(x=>core.dist(x,g.cell)<3000).map(x=>x.a.replace(/臺/g,"台").slice(0,3)).find(c=>core.cities.includes(c)),f=roads?.[c]?.[0];
       if(f!=null)n=core.nearest(g.cell,await get(`addr/${f}.json`))}catch{}
     go({n:n||g.area+g.name||"指定座標",...g.cell});say("Google 地圖沒有給完整地址，位置是用地點代碼換算的，可能差一百公尺左右，請對照地圖確認。");return}
+  // 沒有編碼的網址會被 iPhone 從中間切斷：只剩行政區和里名，後面什麼都沒有
+  if(!safe&&g.area&&!g.addr&&g.name.length<5&&/^https?:\S*[?&]q=[^&\s]*$/.test(raw)){$("q").value=s.q="";
+    say(`地點在傳過來的途中被切斷了，只收到「${g.text}」。請在捷徑的「展開」和「打開」中間，加入「URL 編碼」動作，步驟在頁面最下方。${full}`);return}
   // 用店名找：完整名稱可以取最接近的結果，拆開的片段必須完全同名，否則讓人自己選
   const city=g.area.slice(0,3),names=[g.name,g.name.replace(/\s*[|｜(（].*$/,""),...g.name.split(/[,\s|｜(（）)]+/)].filter((x,i,l)=>x.length>1&&l.indexOf(x)===i);
   let list=[];
@@ -121,9 +124,9 @@ async function fresh(){try{
 // 捷徑會把地點接在網址的 # 後面，讀完就清掉，重新整理才不會又跳回去
 function arrive(){
   if(!location.href.includes("#"))return;let h=location.hash.slice(1);history.replaceState(null,"",location.pathname+location.search);
-  if(!/https?:\/\//i.test(h))try{h=decodeURIComponent(h)}catch{}
-  h=h.trim();if(h)return take(h);
-  $("sug").hidden=true;$("msg").textContent="捷徑打開了網頁，但沒有把地點帶過來。請編輯捷徑，確認「打開 URL」欄位裡的網址後面，緊接著有「已展開的 URL」這個變數。"}
+  let safe=false;if(!/https?:\/\//i.test(h))try{h=decodeURIComponent(h);safe=true}catch{}
+  h=h.trim();if(h)return take(h,safe);
+  $("sug").hidden=true;$("msg").textContent="捷徑打開了網頁，但沒有把地點帶過來。請編輯捷徑，確認「打開 URL」欄位裡的網址後面，緊接著有「URL 編碼過的文字」這個變數。"}
 addEventListener("hashchange",arrive);
 $("copy").addEventListener("click",()=>navigator.clipboard.writeText($("prefix").textContent).then(()=>{$("copy").textContent="已複製"},()=>getSelection().selectAllChildren($("prefix"))));
 start();

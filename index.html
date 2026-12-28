@@ -85,11 +85,12 @@ li strong{font-size:20px;white-space:nowrap}li span{grid-column:2/4;color:var(--
 <ol class="steps"><li>打開「捷徑」App，按右上角的「+」。</li>
 <li>按 ⓘ，打開「在分享表單中顯示」，再按「完成」。</li>
 <li>搜尋動作「展開 URL」並加入，內容選「捷徑輸入」。</li>
-<li>再加入動作「打開 URL」，在欄位貼上這段網址，後面緊接著從鍵盤上方選一次變數「已展開的 URL」。欄位裡原本有的內容要先刪掉，也不要按「+」。<span class="cp"><code id="prefix">https://kino6988.github.io/-/#</code><button type="button" id="copy">複製</button></span></li>
+<li>搜尋動作「URL 編碼」並加入，內容選「已展開的 URL」。少了這步，地址會被切斷。</li>
+<li>最後加入動作「打開 URL」，貼上這段網址，後面緊接著從鍵盤上方選一次變數「URL 編碼過的文字」。欄位裡原本有的內容要先刪掉，也不要按「+」。<span class="cp"><code id="prefix">https://kino6988.github.io/-/#</code><button type="button" id="copy">複製</button></span></li>
 <li>把捷徑命名為「找停車場」。</li></ol>
 <p>之後在 Google 地圖點開一個地點，按「分享」，在分享選單裡選「找停車場」。</p></details></section>
 </div>
 <div id="bar" hidden><div class="w"><div class="top"><div><b id="bn"></b><span id="bi"></span></div><div class="seg" id="app"><button data-a="g">Google</button><button data-a="a">Apple</button></div></div>
 <a class="btn go" id="go" target="_blank" rel="noopener">導航到這個停車場</a>
 <div class="row"><button id="next">滿位了，換下一個</button><a class="btn" id="foot" target="_blank" rel="noopener">停好了，走去目的地</a></div></div></div>
-<script src="vendor/leaflet.js"></script><script src="core.js?v=8"></script><script src="app.js?v=8"></script></body></html>
+<script src="vendor/leaflet.js"></script><script src="core.js?v=9"></script><script src="app.js?v=9"></script></body></html>
