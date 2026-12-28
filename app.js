@@ -66,13 +66,13 @@ async function take(raw){const say=t=>$("msg").textContent=t,g=core.shared(raw),
   if(g.p)return go(g.p);
   if(!what)return say(g.short?"這是 Google 地圖的短網址，網頁讀不到裡面的地點。請照頁面最下方的步驟，用捷徑從 Google 地圖分享過來，或直接輸入地點名稱。":`這個連結裡沒有單一地點。請回到 Google 地圖的地點頁面，再按一次分享。收到的內容：${raw.slice(0,160)}`);
   say(`正在找「${what}」…`);if(!roads||!poi.length)await loadIdx();
-  if(g.addr&&roads){let a=[];try{a=(await Promise.all(core.route(g.addr,roads).hits.filter(h=>h.L).slice(0,8).map(resolve))).filter(Boolean).sort((x,y)=>x.miss-y.miss)}catch{bad=true}
+  if(g.addr&&roads){let a=[];try{a=(await Promise.all(core.street(g.addr,roads).slice(0,8).map(resolve))).filter(Boolean).sort((x,y)=>x.miss-y.miss)}catch{bad=true}
     if(a[0]&&a[0].miss<1e4){go({...a[0],n:g.name||a[0].n});if(a[0].miss>30)say("這個門牌的位置是推估的，請對照地圖確認。");return}}
-  const city=g.area.slice(0,3),names=[g.name,g.name.replace(/[\s\-－|｜(（].*$/,"")].filter((x,i,l)=>x.length>1&&l.indexOf(x)===i);
+  const city=g.area.slice(0,3),names=[g.name,...g.name.split(", "),g.name.replace(/\s*[|｜(（].*$/,""),g.name.replace(/[\s\-－|｜(（].*$/,"")].filter((x,i,l)=>x.length>1&&l.indexOf(x)===i);
   for(const n of names){const f=(await find(n)).filter(x=>!city||x.k.includes(city)),p=core.best(n,f);
     if(p){await open(p);if(p.r!==0)say(`用最接近的「${p.n}」定位，請對照地圖確認。`);return}
-    if(f.length){$("q").value=s.q=n;say("");$("sug").innerHTML=`<p>有好幾個相符的地點，請選一個。</p>`+options(f);$("sug").hidden=false;return}}
-  miss(what)}
+    if(f.length){$("q").value=s.q=n;say("");$("sug").innerHTML=`<p>不確定是哪一個，請選一個。Google 地圖給的內容：${esc(g.text.slice(0,120))}</p>`+options(f);$("sug").hidden=false;return}}
+  miss(what);$("msg").insertAdjacentText("beforeend",` Google 地圖給的內容：${g.text.slice(0,120)}`)}
 async function search(){const q=$("q").value.trim();clearTimeout(wait);if(!q){$("msg").textContent="請先輸入地址、地標或店名。";return}
   if(/https?:/i.test(q))return take(q);
   let p=core.parse(q);if(p)return go(p);

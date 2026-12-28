@@ -17,12 +17,17 @@ const core={
     const text=dec((pick||raw).replace(/\+/g," ")).replace(/https?:\S+/g,"").replace(/\s+/g," ").trim(),p=core.parse(dir?u.replace(/@.*$/,""):u);
     if(!text)return{p,name:"",addr:"",area:"",short:!p&&/goo\.gl/.test(raw)};
     if(core.parse(text))return{p:core.parse(text),name:"",addr:"",area:""};
-    const t=text.normalize("NFKC").replace(/臺/g,"台"),m=t.match(/(?:\d{3,6}\s*)?(?:台灣\s*)?((?:[\u4e00-\u9fff]{2}[市縣])\s*(?:[\u4e00-\u9fff]{1,3}?[區鄉鎮市])?[^,\s]*?\d+(?:[之-]\d+)*號(?:之\d+)?)/);
-    const area=t.match(new RegExp(`(${core.cities.join("|")})([\\u4e00-\\u9fff]{1,3}?[區鄉鎮市])?`));
-    // 沒有門牌時，把店名旁邊的郵遞區號與縣市行政區拿掉
-    const bare=area?t.replace(new RegExp(`[\\s,，]*(?:\\d{3,6}\\s*)?(?:台灣\\s*)?${area[0]}[\\s,，]*`)," ").trim():t;
-    const name=(m?t.replace(m[0]," "):bare||t).replace(/^[\s,，]*(?:(?:B|地下)?\d*[一二三四五六七八九十]*\s*(?:樓|F(?![a-z]))(?:之\d+)?[\s,，]*)+/i,"").replace(/(?:[\s,，]+(?:台灣|Taiwan))?[\s,，]*$/i,"").replace(/^[\s,，]+/,"");
-    return{p:p&&{...p,n:name||p.n},name,addr:m?m[1].replace(/\s/g,""):"",area:area?area[0]:""}},
+    const t=text.normalize("NFKC").replace(/臺/g,"台"),
+      city=core.cities.filter(c=>t.includes(c)).sort((a,b)=>t.indexOf(a)-t.indexOf(b))[0]||"",
+      num="(?:\\d+(?:[之-]\\d+)*\\s*號(?:\\s*之\\d+)?|(?<=[路街段道巷弄]\\s*)\\d+(?:[之-]\\d+)*(?![\\d之\\s-]*[巷弄號]|\\d))",
+      // 縣市在前（中間可能夾著里名和空格），或街道在前、縣市在後
+      m=city&&(t.match(new RegExp(`(?:\\d{3,6}\\s*)?(?:台灣\\s*)?(${city}\\s*(?:[\\u4e00-\\u9fff]{1,3}?[區鄉鎮市])?[^,，]{0,30}?${num})`))),
+      road=!m&&t.match(new RegExp(`([\\u4e00-\\u9fff]{1,8}(?:路|街|大道)(?:[一二三四五六七八九十\\d]段)?(?:\\d+巷)?(?:\\d+弄)?\\s*${num})`)),
+      dist=city?(t.match(new RegExp(`${city}\\s*([\\u4e00-\\u9fff]{1,3}?[區鄉鎮市])`))||t.replace(city," ").match(/(?:^|[\s,，])([\u4e00-\u9fff]{1,3}[區鄉鎮市])(?=[\s,，]|$)/))?.[1]||"":"",area=city+dist;
+    const bare=s=>area?s.replace(new RegExp(`(?:\\d{3,6}\\s*)?(?:台灣\\s*)?${city}\\s*${dist}`),",").replace(city,",").replace(dist||city,",").replace(/(^|[\s,，])\d{3,6}(?=[\s,，]|$)/g,"$1"):s;
+    const name=(m?t.replace(m[0],","):bare(road?t.replace(road[0],","):t)).replace(/^[\s,，]*(?:(?:B|地下)?\d*[一二三四五六七八九十]*\s*(?:樓|F(?![a-z]))(?:之\d+)?[\s,，]*)+/i,"").replace(/[\s,，]+(?:台灣|Taiwan)[\s,，]*$/i,"").replace(/^[\s,，]+|[\s,，]+$/g,"").replace(/\s*[,，][\s,，]*/g,", ");
+    const addr=m?m[1].replace(/\s/g,""):road?area+road[1].replace(/\s/g,""):"";
+    return{p:p&&{...p,n:name||p.n},name,addr,area,text}},
   norm:s=>s.normalize("NFKC").toLowerCase().replace(/臺/g,"台").replace(/\s/g,""),
   // 座標以相對 21.8／118 的萬分之一度儲存
   at:(a,b)=>({lat:+(21.8+a/1e4).toFixed(5),lng:+(118+b/1e4).toFixed(5)}),
@@ -46,6 +51,9 @@ const core={
     if(dist)hits=find(cut(s.slice(dist.length)),dist);
     else{hits=find(s);if(!hits.length||hits[0].L===0){const d=[...ds].find(d=>d.length>2&&s.startsWith(d.slice(0,-1))&&s.length>d.length);if(d){const h=find(cut(s.slice(d.length-1)),d);if(h.length)hits=h}}if(!hits.length)hits=find(cut(s))}
     return{city,hits}},
+  // 行政區和路名之間可能夾著里名或別的字，逐字往後找到路名為止
+  street(q,roads){const s=core.norm(q),m=s.match(/^(..[市縣])(.{1,3}?[區鄉鎮市])?/),head=m?.[0]||"",rest=s.slice(head.length);
+    for(let i=0;i<Math.min(9,rest.length-1);i++){const h=core.route(head+rest.slice(i),roads).hits.filter(x=>x.L>1);if(h.length)return h}return[]},
   // 路段加門牌算出座標；row 是門牌索引的一列
   locate({city,dist,road,L,s},row){
     const rest=L?s.slice(L):"",ln=rest.match(/^(.+?)巷/)?.[1],no=+(rest.match(/^(?:.*?[巷弄])*(\d+)(?![\d巷弄])/)?.[1]||0);
