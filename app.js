@@ -106,7 +106,7 @@ function arrive(){
   if(!location.href.includes("#"))return;let h=location.hash.slice(1);history.replaceState(null,"",location.pathname+location.search);
   if(!/https?:\/\//i.test(h))try{h=decodeURIComponent(h)}catch{}
   h=h.trim();if(h)return take(h);
-  $("sug").hidden=true;$("msg").textContent="捷徑打開了網頁，但沒有把地點帶過來。請編輯捷徑，確認「打開 URL」欄位裡的網址後面，緊接著有「展開的 URL」這個變數。"}
+  $("sug").hidden=true;$("msg").textContent="捷徑打開了網頁，但沒有把地點帶過來。請編輯捷徑，確認「打開 URL」欄位裡的網址後面，緊接著有「已展開的 URL」這個變數。"}
 addEventListener("hashchange",arrive);
 $("copy").addEventListener("click",()=>navigator.clipboard.writeText($("prefix").textContent).then(()=>{$("copy").textContent="已複製"},()=>getSelection().selectAllChildren($("prefix"))));
 start();
